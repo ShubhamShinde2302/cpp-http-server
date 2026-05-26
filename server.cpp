@@ -10,10 +10,51 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 
+struct HttpRequest {
+    std::string method;
+    std::string path;
+    std::string version;
+    std::map<std::string, std::string> headers;
+    std::string body;
+};
+
+std::vector<std::string> split(const std::string& str, const std::string& delimiter) {
+    std::vector<std::string> tokens;
+    size_t start = 0;
+    size_t end = str.find(delimiter);
+
+    while (end != std::string::npos) {
+        tokens.push_back(str.substr(start, end - start));
+        start = end + delimiter.length();
+        end = str.find(delimiter, start);
+    }
+    tokens.push_back(str.substr(start));
+    return tokens;
+}
+
+HttpRequest parseRequest(const std::string& rawRequest) {
+    HttpRequest req;
+    std::vector<std::string> lines = split(rawRequest, "\r\n");
+    if (lines.empty()) return req;
+    
+    std::vector<std::string> parts = split(lines[0], " ");
+    if (parts.size() >= 3) {
+        req.method = parts[0];
+        req.path = parts[1];
+        req.version = parts[2];
+    }
+    return req;
+}
+
 void handleClient(int client_fd) {
     char buffer[4096] = {0};
     read(client_fd, buffer, sizeof(buffer) - 1);
-    std::cout << "Received request:\n" << buffer << "\n";
+    std::string rawRequest(buffer);
+    
+    HttpRequest req = parseRequest(rawRequest);
+    std::cout << "Method: " << req.method << "\n";
+    std::cout << "Path: " << req.path << "\n";
+    std::cout << "Version: " << req.version << "\n";
     
     const char* response = "HTTP/1.1 200 OK\r\n"
                           "Content-Type: text/plain\r\n"
