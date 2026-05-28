@@ -43,6 +43,17 @@ HttpRequest parseRequest(const std::string& rawRequest) {
         req.path = parts[1];
         req.version = parts[2];
     }
+    
+    size_t i = 1;
+    while (i < lines.size() && !lines[i].empty()) {
+        size_t colonPos = lines[i].find(": ");
+        if (colonPos != std::string::npos) {
+            std::string key = lines[i].substr(0, colonPos);
+            std::string value = lines[i].substr(colonPos + 2);
+            req.headers[key] = value;
+        }
+        i++;
+    }
     return req;
 }
 
@@ -55,6 +66,10 @@ void handleClient(int client_fd) {
     std::cout << "Method: " << req.method << "\n";
     std::cout << "Path: " << req.path << "\n";
     std::cout << "Version: " << req.version << "\n";
+    std::cout << "Headers:\n";
+    for (const auto& header : req.headers) {
+        std::cout << "  " << header.first << " = " << header.second << "\n";
+    }
     
     const char* response = "HTTP/1.1 200 OK\r\n"
                           "Content-Type: text/plain\r\n"
