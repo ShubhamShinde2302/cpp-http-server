@@ -57,6 +57,14 @@ HttpRequest parseRequest(const std::string& rawRequest) {
     return req;
 }
 
+std::string buildResponse(const std::string& status, const std::string& contentType, const std::string& body) {
+    return "HTTP/1.1 " + status + "\r\n"
+           "Content-Type: " + contentType + "\r\n"
+           "Content-Length: " + std::to_string(body.size()) + "\r\n"
+           "\r\n" +
+           body;
+}
+
 void handleClient(int client_fd) {
     char buffer[4096] = {0};
     read(client_fd, buffer, sizeof(buffer) - 1);
@@ -65,18 +73,9 @@ void handleClient(int client_fd) {
     HttpRequest req = parseRequest(rawRequest);
     std::cout << "Method: " << req.method << "\n";
     std::cout << "Path: " << req.path << "\n";
-    std::cout << "Version: " << req.version << "\n";
-    std::cout << "Headers:\n";
-    for (const auto& header : req.headers) {
-        std::cout << "  " << header.first << " = " << header.second << "\n";
-    }
     
-    const char* response = "HTTP/1.1 200 OK\r\n"
-                          "Content-Type: text/plain\r\n"
-                          "Content-Length: 13\r\n"
-                          "\r\n"
-                          "Hello World!";
-    write(client_fd, response, strlen(response));
+    std::string response = buildResponse("200 OK", "text/plain", "Hello from server!");
+    write(client_fd, response.c_str(), response.size());
     close(client_fd);
 }
 
