@@ -65,6 +65,18 @@ std::string buildResponse(const std::string& status, const std::string& contentT
            body;
 }
 
+std::string handleRequest(const HttpRequest& req) {
+    if (req.method == "GET" && req.path == "/hello") {
+        return buildResponse("200 OK", "text/plain", "Welcome to my server!");
+    }
+
+    if (req.method == "GET" && req.path == "/about") {
+        return buildResponse("200 OK", "text/plain", "This is a C++ HTTP server.");
+    }
+
+    return buildResponse("404 Not Found", "text/plain", "404 - Page not found");
+}
+
 void handleClient(int client_fd) {
     char buffer[4096] = {0};
     read(client_fd, buffer, sizeof(buffer) - 1);
@@ -74,7 +86,7 @@ void handleClient(int client_fd) {
     std::cout << "Method: " << req.method << "\n";
     std::cout << "Path: " << req.path << "\n";
     
-    std::string response = buildResponse("200 OK", "text/plain", "Hello from server!");
+    std::string response = handleRequest(req);
     write(client_fd, response.c_str(), response.size());
     close(client_fd);
 }
