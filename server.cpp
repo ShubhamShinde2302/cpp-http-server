@@ -65,6 +65,26 @@ std::string buildResponse(const std::string& status, const std::string& contentT
            body;
 }
 
+std::string getMimeType(const std::string& path) {
+    size_t dotPos = path.find_last_of('.');
+    if (dotPos == std::string::npos) {
+        return "application/octet-stream";
+    }
+
+    std::string ext = path.substr(dotPos);
+
+    if (ext == ".html") return "text/html";
+    if (ext == ".css")  return "text/css";
+    if (ext == ".js")   return "application/javascript";
+    if (ext == ".png")  return "image/png";
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".gif")  return "image/gif";
+    if (ext == ".json") return "application/json";
+    if (ext == ".txt")  return "text/plain";
+
+    return "application/octet-stream";
+}
+
 std::string handleRequest(const HttpRequest& req) {
     if (req.method == "GET" && req.path == "/hello") {
         return buildResponse("200 OK", "text/plain", "Welcome to my server!");
