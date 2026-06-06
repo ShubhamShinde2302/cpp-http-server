@@ -85,6 +85,29 @@ std::string getMimeType(const std::string& path) {
     return "application/octet-stream";
 }
 
+bool serveStaticFile(const std::string& requestPath, std::string& outContent, std::string& outMimeType) {
+    std::string path = requestPath;
+    if (path == "/") {
+        path = "/index.html";
+    }
+
+    if (path.find("..") != std::string::npos) {
+        return false;
+    }
+
+    std::string fullPath = "public" + path;
+    std::ifstream file(fullPath, std::ios::binary);
+    if (!file.is_open()) {
+        return false;
+    }
+
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    outContent = buffer.str();
+    outMimeType = getMimeType(fullPath);
+    return true;
+}
+
 std::string handleRequest(const HttpRequest& req) {
     if (req.method == "GET" && req.path == "/hello") {
         return buildResponse("200 OK", "text/plain", "Welcome to my server!");
@@ -92,6 +115,13 @@ std::string handleRequest(const HttpRequest& req) {
 
     if (req.method == "GET" && req.path == "/about") {
         return buildResponse("200 OK", "text/plain", "This is a C++ HTTP server.");
+    }
+
+    if (req.method == "GET") {
+        std::string content, mimeType;
+        if (serveStaticFile(req.path, content, mimeType)) {
+            return buildResponse("200 OK", mimeType, content);
+        }
     }
 
     return buildResponse("404 Not Found", "text/plain", "404 - Page not found");

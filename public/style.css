@@ -1,0 +1,8 @@
+echo 'body {
+    font-family: sans-serif;
+    background-color: #f0f0f0;
+    color: #222;
+}
+h1 {
+    color: #2266cc;
+}' > public/style.css
