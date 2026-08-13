@@ -1,3 +1,4 @@
+#include "database.hpp"
 #include "http.hpp"
 #include "thread_pool.h"
 Response route(HttpRequest &r) {
@@ -58,6 +59,7 @@ int main(int argc, char **argv) {
         if (port < 1 || port > 65535)
             throw runtime_error("Invalid port");
 
+        Database().setup();
         listenLocal(port);
     } catch (const exception &e) {
         cerr << e.what() << endl;

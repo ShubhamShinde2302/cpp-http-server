@@ -1,0 +1,6 @@
+ledger.db*
+*.exe
+node_modules/
+__pycache__/
+/Ledger
+*.o
