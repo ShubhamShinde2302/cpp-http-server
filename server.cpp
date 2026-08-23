@@ -1,6 +1,8 @@
 #include "database.hpp"
 #include "http.hpp"
 #include "thread_pool.h"
+#include <chrono>
+
 Response route(HttpRequest &r) {
     static const map<string, string> files = {{"/index.html", "text/html; charset=utf-8"},
                                               {"/app.js", "text/javascript"},
@@ -21,6 +23,18 @@ Response route(HttpRequest &r) {
     }
     if (path == "/api/health" && method == "GET")
         return {200, R"({"status":"ok"})"};
+    require(path.starts_with("/api/"), 404, "Not found");
+    Database db;
+    if (method == "POST" || method == "PUT") {
+        require(r.body.find('\0') == string::npos &&
+                    db.run("SELECT json_valid(?)", {r.body})[0] == "1" &&
+                    db.run("SELECT json_type(?)", {r.body})[0] == "object",
+                400, "Invalid JSON");
+    }
+    if (path == "/api/register") {
+        require(method == "POST", 405);
+        return registerUser(db, r);
+    }
     throw Response{404, R"({"error":"Not found"})"};
 }
 
@@ -58,7 +72,6 @@ int main(int argc, char **argv) {
         int port = argc > 1 ? stoi(argv[1]) : 8080;
         if (port < 1 || port > 65535)
             throw runtime_error("Invalid port");
-
         Database().setup();
         listenLocal(port);
     } catch (const exception &e) {

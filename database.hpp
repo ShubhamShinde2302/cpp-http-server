@@ -67,3 +67,60 @@ public:
             "TEXT,amount INTEGER CHECK(amount>=0),PRIMARY KEY(owner,month))");
     }
 };
+string hexBytes(unsigned char *bytes, int n) {
+    string out;
+    for (int i = 0; i < n; i++) {
+        const char *digits = "0123456789abcdef";
+        out += digits[bytes[i] >> 4];
+        out += digits[bytes[i] & 15];
+    }
+    return out;
+}
+string randomKey() {
+    unsigned char data[32];
+#ifdef _WIN32
+    if (BCryptGenRandom(nullptr, data, sizeof data, BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
+#else
+    if (RAND_bytes(data, sizeof data) != 1)
+#endif
+        throw runtime_error("Random generator failed");
+    return hexBytes(data, 32);
+}
+string hashPassword(string password, string salt) {
+    unsigned char digest[32];
+#ifdef _WIN32
+    BCRYPT_ALG_HANDLE alg;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                    BCRYPT_ALG_HANDLE_HMAC_FLAG) < 0)
+        throw runtime_error("Hash initialization failed");
+    auto result =
+        BCryptDeriveKeyPBKDF2(alg, (PUCHAR)password.data(), password.size(), (PUCHAR)salt.data(),
+                              salt.size(), 600000, digest, sizeof digest, 0);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    if (result < 0)
+        throw runtime_error("Hash failed");
+#else
+    if (PKCS5_PBKDF2_HMAC(password.data(), int(password.size()),
+                          reinterpret_cast<const unsigned char *>(salt.data()), int(salt.size()),
+                          600000, EVP_sha256(), sizeof digest, digest) != 1)
+        throw runtime_error("Hash failed");
+#endif
+    return hexBytes(digest, 32);
+}
+Response registerUser(Database &db, HttpRequest &r) {
+    auto fields = db.run("SELECT "
+                         "lower(trim(?1->>'email')),?1->>'password',json_type(?1,'$.email'),json_"
+                         "type(?1,'$.password')",
+                         {r.body});
+    auto email = fields[0], password = fields[1];
+    require(fields[2] == "text" && fields[3] == "text" && email.size() <= 254 &&
+                email.find('@') > 0 && email.find('@') < email.size() - 1 &&
+                email.find(' ') == string::npos && password.size() >= 8 && password.size() <= 256,
+            400, "Enter a valid email and a password of 8 to 256 bytes");
+    string salt = randomKey();
+    auto row = db.run("INSERT INTO users(email,salt,digest) VALUES(?,?,?) ON CONFLICT DO "
+                      "NOTHING RETURNING id",
+                      {email, salt, hashPassword(password, salt)});
+    require(!row.empty(), 409, "Email already registered");
+    return {201, "{}"};
+}
