@@ -31,10 +31,22 @@ Response route(HttpRequest &r) {
                     db.run("SELECT json_type(?)", {r.body})[0] == "object",
                 400, "Invalid JSON");
     }
-    if (path == "/api/register") {
+    if (path == "/api/register" || path == "/api/login") {
         require(method == "POST", 405);
-        return registerUser(db, r);
+        return authenticate(db, r);
     }
+    string token = getToken(r.headers["cookie"]);
+    if (path == "/api/logout" && method == "POST") {
+        db.run("DELETE FROM sessions WHERE token=?", {token});
+        return {200, "{}", "application/json",
+                "Set-Cookie: sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict\r\n"};
+    }
+    auto user = db.run("SELECT owner,email FROM sessions JOIN users ON users.id=owner WHERE "
+                       "token=? AND expires>unixepoch()",
+                       {token});
+    require(!user.empty(), 401, "Please sign in");
+    if (path == "/api/session" && method == "GET")
+        return {200, db.run("SELECT json_object('email',?)", {user[1]})[0]};
     throw Response{404, R"({"error":"Not found"})"};
 }
 

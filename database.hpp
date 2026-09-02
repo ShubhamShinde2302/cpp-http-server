@@ -107,7 +107,17 @@ string hashPassword(string password, string salt) {
 #endif
     return hexBytes(digest, 32);
 }
-Response registerUser(Database &db, HttpRequest &r) {
+string getToken(string cookies) {
+    istringstream input(cookies);
+    string item;
+    while (getline(input, item, ';')) {
+        item.erase(0, item.find_first_not_of(" "));
+        if (item.starts_with("sid="))
+            return item.substr(4);
+    }
+    return "";
+}
+Response authenticate(Database &db, HttpRequest &r) {
     auto fields = db.run("SELECT "
                          "lower(trim(?1->>'email')),?1->>'password',json_type(?1,'$.email'),json_"
                          "type(?1,'$.password')",
@@ -117,10 +127,25 @@ Response registerUser(Database &db, HttpRequest &r) {
                 email.find('@') > 0 && email.find('@') < email.size() - 1 &&
                 email.find(' ') == string::npos && password.size() >= 8 && password.size() <= 256,
             400, "Enter a valid email and a password of 8 to 256 bytes");
-    string salt = randomKey();
-    auto row = db.run("INSERT INTO users(email,salt,digest) VALUES(?,?,?) ON CONFLICT DO "
-                      "NOTHING RETURNING id",
-                      {email, salt, hashPassword(password, salt)});
-    require(!row.empty(), 409, "Email already registered");
-    return {201, "{}"};
+    string id;
+    bool signup = r.path == "/api/register";
+    if (signup) {
+        string salt = randomKey();
+        auto row = db.run("INSERT INTO users(email,salt,digest) VALUES(?,?,?) ON CONFLICT DO "
+                          "NOTHING RETURNING id",
+                          {email, salt, hashPassword(password, salt)});
+        require(!row.empty(), 409, "Email already registered");
+        id = row[0];
+    } else {
+        auto user = db.run("SELECT id,salt,digest FROM users WHERE email=?", {email});
+        string digest = hashPassword(password, user.empty() ? randomKey() : user[1]);
+        require(!user.empty() && digest == user[2], 401, "Incorrect email or password");
+        id = user[0];
+    }
+    string token = randomKey();
+    db.run("DELETE FROM sessions WHERE expires<=unixepoch() OR token=?",
+           {getToken(r.headers["cookie"])});
+    db.run("INSERT INTO sessions VALUES(?,?,unixepoch()+86400)", {token, id});
+    return {signup ? 201 : 200, "{}", "application/json",
+            "Set-Cookie: sid=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400\r\n"};
 }
