@@ -3,6 +3,14 @@
 #include "thread_pool.h"
 #include <chrono>
 
+bool validDay(string s) {
+    if (s.size() != 10 || s[4] != '-' || s[7] != '-' ||
+        s.find_first_not_of("0123456789-") != string::npos || count(s.begin(), s.end(), '-') != 2)
+        return false;
+    using namespace chrono;
+    return s.substr(0, 4) >= "1000" &&
+           year_month_day{year(stoi(s)), month(stoi(s.substr(5))), day(stoi(s.substr(8)))}.ok();
+}
 Response route(HttpRequest &r) {
     static const map<string, string> files = {{"/index.html", "text/html; charset=utf-8"},
                                               {"/app.js", "text/javascript"},
@@ -47,9 +55,52 @@ Response route(HttpRequest &r) {
     require(!user.empty(), 401, "Please sign in");
     if (path == "/api/session" && method == "GET")
         return {200, db.run("SELECT json_object('email',?)", {user[1]})[0]};
-    throw Response{404, R"({"error":"Not found"})"};
+    // Scope every ledger query to the authenticated owner.
+    string owner = user[0];
+    if (method == "GET" && path == "/api/entries") {
+        auto row = db.run("SELECT json_group_array(json_object('id',id,'day',day,'title',title,"
+                          "'category',category,'kind',kind,'amount',amount)) "
+                          "FROM entries WHERE owner=?", {owner});
+        return {200, row[0]};
+    }
+    bool create = path == "/api/entries";
+    string id;
+    if (path.starts_with("/api/entries/")) {
+        id = path.substr(13);
+        require(!id.empty() && id.size() < 19 && id.find_first_not_of("0123456789") == string::npos,
+                404, "Unknown entry");
+        if (method == "DELETE") {
+            require(!db.run("DELETE FROM entries WHERE owner=? AND id=? RETURNING id", {owner, id})
+                         .empty(),
+                    404, "Unknown entry");
+            return {200, "{}"};
+        }
+    } else
+        require(create, 404, "Not found");
+    require(method == (create ? "POST" : "PUT"), 405);
+    auto f = db.run(R"SQL(SELECT ?1->>'day',?1->>'kind',?1->>'category',trim(?1->>'title'),
+        ?1->>'amount',?1->>'month',json_type(?1,'$.amount')='integer' AND
+        (?1->>'amount') BETWEEN 0 AND 99999999999,json_type(?1,'$.title'))SQL",
+                    {r.body});
+    auto day = f[0], kind = f[1], category = f[2], title = f[3], amount = f[4];
+    require(f[6] == "1", 400, "Invalid amount in paise");
+    require(validDay(day) && amount != "0" && f[7] == "text" && !title.empty() &&
+                title.size() <= 300 && (kind == "income" || kind == "expense") &&
+                !category.empty() && category.size() <= 60,
+            400, "Check date, description, category and amount");
+    if (create) {
+        id = db.run("INSERT INTO entries(owner,day,kind,category,title,amount) VALUES(?,?,?,?,?,?) "
+                    "RETURNING id",
+                    {owner, day, kind, category, title, amount})[0];
+    } else {
+        require(!db.run("UPDATE entries SET day=?,kind=?,category=?,title=?,amount=? WHERE owner=? "
+                        "AND id=? RETURNING id",
+                        {day, kind, category, title, amount, owner, id})
+                     .empty(),
+                404, "Unknown entry");
+    }
+    return {create ? 201 : 200, "{\"id\":" + id + "}"};
 }
-
 void listenLocal(int port) {
     SOCKET server_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (server_fd == INVALID_SOCKET)
