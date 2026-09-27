@@ -57,13 +57,20 @@ Response route(HttpRequest &r) {
         return {200, db.run("SELECT json_object('email',?)", {user[1]})[0]};
     // Scope every ledger query to the authenticated owner.
     string owner = user[0];
-    if (method == "GET" && path == "/api/entries") {
-        auto row = db.run("SELECT json_group_array(json_object('id',id,'day',day,'title',title,"
-                          "'category',category,'kind',kind,'amount',amount)) "
-                          "FROM entries WHERE owner=?", {owner});
+    if (path == "/api/dashboard") {
+        require(method == "GET", 405);
+        auto row = db.run(R"SQL(
+            SELECT json_object('email',?2,'entries',
+              (SELECT json_group_array(json_object('id',id,'day',day,'title',title,
+                 'category',category,'kind',kind,'amount',amount))
+               FROM (SELECT * FROM entries WHERE owner=?1 ORDER BY day DESC,id DESC)),
+              'budgets',(SELECT json_group_object(month,amount) FROM budgets WHERE owner=?1))
+        )SQL",
+                          {owner, user[1]});
         return {200, row[0]};
     }
     bool create = path == "/api/entries";
+    bool budget = path == "/api/budget";
     string id;
     if (path.starts_with("/api/entries/")) {
         id = path.substr(13);
@@ -76,7 +83,7 @@ Response route(HttpRequest &r) {
             return {200, "{}"};
         }
     } else
-        require(create, 404, "Not found");
+        require(create || budget, 404, "Not found");
     require(method == (create ? "POST" : "PUT"), 405);
     auto f = db.run(R"SQL(SELECT ?1->>'day',?1->>'kind',?1->>'category',trim(?1->>'title'),
         ?1->>'amount',?1->>'month',json_type(?1,'$.amount')='integer' AND
@@ -84,6 +91,13 @@ Response route(HttpRequest &r) {
                     {r.body});
     auto day = f[0], kind = f[1], category = f[2], title = f[3], amount = f[4];
     require(f[6] == "1", 400, "Invalid amount in paise");
+    if (budget) {
+        require(validDay(f[5] + "-01"), 400, "Invalid month");
+        db.run("INSERT INTO budgets VALUES(?,?,?) ON CONFLICT(owner,month) DO UPDATE SET "
+               "amount=excluded.amount",
+               {owner, f[5], amount});
+        return {200, "{}"};
+    }
     require(validDay(day) && amount != "0" && f[7] == "text" && !title.empty() &&
                 title.size() <= 300 && (kind == "income" || kind == "expense") &&
                 !category.empty() && category.size() <= 60,
