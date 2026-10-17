@@ -39,8 +39,66 @@ function Login({ reload }) {
     fail("");
   } }, signup ? "Sign in" : "Create account")))));
 }
-function Dashboard({ data, logout }) {
-  return /* @__PURE__ */ React.createElement("main", { className: "wrap" }, /* @__PURE__ */ React.createElement(Logo, null), /* @__PURE__ */ React.createElement("p", null, "Signed in as ", data.email), /* @__PURE__ */ React.createElement("button", { onClick: logout }, "Sign out"));
+function Editor({ item, close, save, month, budget, busy, error }) {
+  const [kind, set] = state(item.kind || "expense");
+  const limit = item.limit;
+  useEffect(() => {
+    const d = document.querySelector("dialog");
+    d.showModal();
+    d.oncancel = close;
+  }, []);
+  function submit(e) {
+    e.preventDefault();
+    let data = Object.fromEntries(new FormData(e.target));
+    data.amount = Math.round(Number(data.amount) * 100);
+    if (limit) save("budget", "PUT", { month, amount: data.amount });
+    else save(item.id ? "entries/" + item.id : "entries", item.id ? "PUT" : "POST", { ...data, kind });
+  }
+  return /* @__PURE__ */ React.createElement("dialog", null, /* @__PURE__ */ React.createElement("form", { onSubmit: submit }, /* @__PURE__ */ React.createElement("div", { className: "row" }, /* @__PURE__ */ React.createElement("h2", null, limit ? "Monthly budget" : item.id ? "Edit transaction" : "Add transaction"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "link", onClick: close, "aria-label": "Close" }, "\u2715")), limit ? /* @__PURE__ */ React.createElement("p", null, monthName(month), " \xB7 Enter zero to remove the limit.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "tabs" }, ["expense", "income"].map((k) => /* @__PURE__ */ React.createElement("button", { type: "button", key: k, className: kind === k ? "" : "plain", onClick: () => set(k) }, k === "expense" ? "Expense" : "Income"))), /* @__PURE__ */ React.createElement("label", null, "Description", /* @__PURE__ */ React.createElement("input", { name: "title", required: true, maxLength: "72", defaultValue: item.title, placeholder: "e.g. Groceries" }))), /* @__PURE__ */ React.createElement("label", null, "Amount (\u20B9)", /* @__PURE__ */ React.createElement("input", { name: "amount", type: "number", min: limit ? 0 : 0.01, max: "999999999.99", step: "0.01", required: true, defaultValue: limit ? budget / 100 : item.amount / 100 || "" })), !limit && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("label", null, "Category", /* @__PURE__ */ React.createElement("select", { name: "category", key: kind, defaultValue: item.category }, categories[kind].map((c) => /* @__PURE__ */ React.createElement("option", { key: c }, c)))), /* @__PURE__ */ React.createElement("label", null, "Date", /* @__PURE__ */ React.createElement("input", { type: "date", name: "day", required: true, min: "1000-01-01", max: "9999-12-31", defaultValue: item.day || (current === month ? today : month + "-01") }))), /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("button", { disabled: busy }, limit ? "Save budget" : "Save transaction"), item.id && /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: "link red", onClick: () => confirm("Delete this transaction?") && save("entries/" + item.id, "DELETE") }, "Delete transaction")));
+}
+function total(entries, kind) {
+  return entries.reduce((sum, e) => sum + (e.kind === kind ? e.amount : 0), 0);
+}
+function Dashboard({ data, reload, logout }) {
+  const [month, change] = state(current), [item, edit] = state(null), [busy, wait] = state(false), [error, fail] = state("");
+  const entries = data.entries.filter((e) => e.day.startsWith(month));
+  const income = total(entries, "income"), spent = total(entries, "expense"), budget = data.budgets[month] || 0;
+  const shown = entries;
+  function select(m) {
+    change(m);
+  }
+  async function run(action) {
+    wait(true);
+    fail("");
+    try {
+      await action();
+      await reload();
+      edit(null);
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  function save(path, method, body) {
+    run(async () => {
+      await api(path, method, body);
+      if (body?.day) select(body.day.slice(0, 7));
+    });
+  }
+  function sample() {
+    run(async () => {
+      for (const [day, title, category, amount] of [[1, "Monthly salary", "Salary", 42e3], [2, "Apartment rent", "Housing", 11500], [3, "Metro pass", "Transport", 1250], [4, "Groceries", "Food", 2420], [6, "Internet", "Bills", 780], [7, "Dinner", "Food", 950], [9, "Cinema", "Leisure", 680]])
+        await api("entries", "POST", { day: month + "-0" + day, title, category, amount: amount * 100, kind: day === 1 ? "income" : "expense" });
+      if (!budget) await api("budget", "PUT", { month, amount: 3e6 });
+    });
+  }
+  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "row wrap" }, /* @__PURE__ */ React.createElement(Logo, null), /* @__PURE__ */ React.createElement("div", { className: "tools" }, /* @__PURE__ */ React.createElement("span", null, data.email), /* @__PURE__ */ React.createElement("button", { className: "plain", onClick: () => run(logout) }, "Sign out")))), /* @__PURE__ */ React.createElement("main", { className: "wrap" }, /* @__PURE__ */ React.createElement("div", { className: "row heading" }, /* @__PURE__ */ React.createElement("h1", null, "Overview"), /* @__PURE__ */ React.createElement("div", { className: "tools" }, /* @__PURE__ */ React.createElement("div", { className: "calendar" }, /* @__PURE__ */ React.createElement("button", { "aria-label": "Previous month", disabled: month === "1000-01", onClick: () => select(shift(month, -1)) }, "\u2039"), monthName(month), /* @__PURE__ */ React.createElement("button", { "aria-label": "Next month", disabled: month === "9999-12", onClick: () => select(shift(month, 1)) }, "\u203A")), /* @__PURE__ */ React.createElement("button", { disabled: busy, onClick: () => edit({}) }, "\uFF0B Add transaction"))), !item && error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "metrics" }, /* @__PURE__ */ React.createElement("section", { className: "net" }, "Monthly balance", /* @__PURE__ */ React.createElement("h2", null, money(income - spent)), /* @__PURE__ */ React.createElement("span", null, "Income less expenses")), /* @__PURE__ */ React.createElement("section", null, "Income", /* @__PURE__ */ React.createElement("h2", null, money(income)), /* @__PURE__ */ React.createElement("span", { className: "green" }, "\u2199 Money in")), /* @__PURE__ */ React.createElement("section", null, "Expenses", /* @__PURE__ */ React.createElement("h2", null, money(spent)), /* @__PURE__ */ React.createElement("span", { className: "red" }, "\u2197 Money out")), /* @__PURE__ */ React.createElement("section", null, /* @__PURE__ */ React.createElement("div", { className: "row" }, "Budget", /* @__PURE__ */ React.createElement("button", { className: "link", onClick: () => edit({ limit: true }) }, budget ? "Edit" : "Set budget")), /* @__PURE__ */ React.createElement("h2", null, budget ? money(budget) : "No limit"), /* @__PURE__ */ React.createElement("div", { className: "track" }, /* @__PURE__ */ React.createElement("div", { style: { width: (budget ? Math.min(100, spent / budget * 100) : 0) + "%", background: spent > budget ? "#db7052" : "" } })), /* @__PURE__ */ React.createElement("span", null, budget ? money(Math.abs(budget - spent)) + (spent > budget ? " over budget" : " left") : "Set a monthly limit"))), /* @__PURE__ */ React.createElement("section", null, /* @__PURE__ */ React.createElement("div", { className: "row heading" }, /* @__PURE__ */ React.createElement("h3", null, "Transactions (", shown.length, ")")), shown.map((e) => /* @__PURE__ */ React.createElement("button", { key: e.id, className: "entry", onClick: () => edit(e) }, /* @__PURE__ */ React.createElement("span", null, e.title, /* @__PURE__ */ React.createElement("small", null, e.day)), /* @__PURE__ */ React.createElement("span", null, e.category), /* @__PURE__ */ React.createElement("b", { className: e.kind === "income" ? "green" : "" }, e.kind === "income" ? "+" : "\u2212", money(e.amount)), /* @__PURE__ */ React.createElement("span", null, "\u270E"))), !shown.length && /* @__PURE__ */ React.createElement("center", null, /* @__PURE__ */ React.createElement("p", null, entries.length ? "No matching transactions." : "No transactions for this month."), !entries.length && /* @__PURE__ */ React.createElement("button", { className: "plain", disabled: busy, onClick: sample }, "Add 7 sample transactions", !budget ? " and a budget" : ""))), item && /* @__PURE__ */ React.createElement(Editor, { ...{ item, month, budget, save, busy, error, close: () => {
+    if (!busy) {
+      edit(null);
+      fail("");
+    }
+  } } })));
 }
 function App() {
   const [data, set] = state(void 0);
@@ -57,9 +115,6 @@ function App() {
   }, []);
   if (data === false) return /* @__PURE__ */ React.createElement("center", null, "Could not load the dashboard. ", /* @__PURE__ */ React.createElement("button", { onClick: () => location.reload() }, "Retry"));
   if (data === void 0) return /* @__PURE__ */ React.createElement("center", null, "Opening Mintline\u2026");
-  return data ? /* @__PURE__ */ React.createElement(Dashboard, { ...{ data, reload, logout: async () => {
-    await api("logout", "POST", {});
-    await reload();
-  } } }) : /* @__PURE__ */ React.createElement(Login, { reload });
+  return data ? /* @__PURE__ */ React.createElement(Dashboard, { ...{ data, reload, logout: () => api("logout", "POST", {}) } }) : /* @__PURE__ */ React.createElement(Login, { reload });
 }
 ReactDOM.createRoot(document.getElementById("root")).render(/* @__PURE__ */ React.createElement(App, null));

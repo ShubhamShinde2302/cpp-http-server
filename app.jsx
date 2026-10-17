@@ -40,8 +40,62 @@ function Login({reload}){
     <center>{signup?'Already registered?':'New to Mintline?'} <button type="button" className="link" onClick={()=>{set(!signup);fail('')}}>{signup?'Sign in':'Create account'}</button></center>
     </form></section></main>
 }
-function Dashboard({data,logout}){
-  return <main className="wrap"><Logo/><p>Signed in as {data.email}</p><button onClick={logout}>Sign out</button></main>
+function Editor({item,close,save,month,budget,busy,error}){
+  const [kind,set]=state(item.kind||'expense')
+  const limit=item.limit
+  useEffect(()=>{const d=document.querySelector('dialog');d.showModal();d.oncancel=close},[])
+  function submit(e){
+    e.preventDefault()
+    let data=Object.fromEntries(new FormData(e.target))
+    data.amount=Math.round(Number(data.amount)*100)
+    if(limit)save('budget','PUT',{month,amount:data.amount})
+    else save(item.id?'entries/'+item.id:'entries',item.id?'PUT':'POST',{...data,kind})
+  }
+  return <dialog><form onSubmit={submit}>
+    <div className="row"><h2>{limit?'Monthly budget':item.id?'Edit transaction':'Add transaction'}</h2><button type="button" className="link" onClick={close} aria-label="Close">✕</button></div>
+    {limit?<p>{monthName(month)} · Enter zero to remove the limit.</p>:<>
+    <div className="tabs">{['expense','income'].map(k=><button type="button" key={k} className={kind===k?'':'plain'} onClick={()=>set(k)}>{k==='expense'?'Expense':'Income'}</button>)}</div>
+    <label>Description<input name="title" required maxLength="72" defaultValue={item.title} placeholder="e.g. Groceries"/></label></>}
+    <label>Amount (₹)<input name="amount" type="number" min={limit?0:0.01} max="999999999.99" step="0.01" required defaultValue={limit?budget/100:item.amount/100||''}/></label>
+    {!limit&&<><label>Category<select name="category" key={kind} defaultValue={item.category}>{categories[kind].map(c=><option key={c}>{c}</option>)}</select></label>
+    <label>Date<input type="date" name="day" required min="1000-01-01" max="9999-12-31" defaultValue={item.day||(current===month?today:month+'-01')}/></label></>}
+    <p role="alert">{error}</p><button disabled={busy}>{limit?'Save budget':'Save transaction'}</button>
+    {item.id&&<button type="button" disabled={busy} className="link red" onClick={()=>confirm('Delete this transaction?')&&save('entries/'+item.id,'DELETE')}>Delete transaction</button>}
+  </form></dialog>
+}
+function total(entries,kind){return entries.reduce((sum,e)=>sum+(e.kind===kind?e.amount:0),0)}
+function Dashboard({data,reload,logout}){
+  const [month,change]=state(current),[item,edit]=state(null),[busy,wait]=state(false),[error,fail]=state('')
+  const entries=data.entries.filter(e=>e.day.startsWith(month))
+  const income=total(entries,'income'),spent=total(entries,'expense'),budget=data.budgets[month]||0
+  const shown=entries
+  function select(m){change(m)}
+  async function run(action){
+    wait(true);fail('')
+    try{await action();await reload();edit(null)}catch(e){fail(e.message)}finally{wait(false)}
+  }
+  function save(path,method,body){run(async()=>{await api(path,method,body);if(body?.day)select(body.day.slice(0,7))})}
+  function sample(){run(async()=>{
+    for(const [day,title,category,amount] of [[1,'Monthly salary','Salary',42000],[2,'Apartment rent','Housing',11500],[3,'Metro pass','Transport',1250],[4,'Groceries','Food',2420],[6,'Internet','Bills',780],[7,'Dinner','Food',950],[9,'Cinema','Leisure',680]])
+      await api('entries','POST',{day:month+'-0'+day,title,category,amount:amount*100,kind:day===1?'income':'expense'})
+    if(!budget)await api('budget','PUT',{month,amount:3000000})
+  })}
+  return <><header><div className="row wrap"><Logo/><div className="tools"><span>{data.email}</span><button className="plain" onClick={()=>run(logout)}>Sign out</button></div></div></header>
+  <main className="wrap"><div className="row heading"><h1>Overview</h1><div className="tools">
+    <div className="calendar"><button aria-label="Previous month" disabled={month==='1000-01'} onClick={()=>select(shift(month,-1))}>‹</button>{monthName(month)}<button aria-label="Next month" disabled={month==='9999-12'} onClick={()=>select(shift(month,1))}>›</button></div>
+    <button disabled={busy} onClick={()=>edit({})}>＋ Add transaction</button></div></div>
+    {!item&&error&&<p role="alert">{error}</p>}
+    <div className="metrics"><section className="net">Monthly balance<h2>{money(income-spent)}</h2><span>Income less expenses</span></section>
+    <section>Income<h2>{money(income)}</h2><span className="green">↙ Money in</span></section>
+    <section>Expenses<h2>{money(spent)}</h2><span className="red">↗ Money out</span></section>
+    <section><div className="row">Budget<button className="link" onClick={()=>edit({limit:true})}>{budget?'Edit':'Set budget'}</button></div>
+    <h2>{budget?money(budget):'No limit'}</h2><div className="track"><div style={{width:(budget?Math.min(100,spent/budget*100):0)+'%',background:spent>budget?'#db7052':''}}/></div>
+    <span>{budget?money(Math.abs(budget-spent))+(spent>budget?' over budget':' left'):'Set a monthly limit'}</span></section></div>
+    <section><div className="row heading"><h3>Transactions ({shown.length})</h3></div>
+    {shown.map(e=><button key={e.id} className="entry" onClick={()=>edit(e)}><span>{e.title}<small>{e.day}</small></span><span>{e.category}</span><b className={e.kind==='income'?'green':''}>{e.kind==='income'?'+':'−'}{money(e.amount)}</b><span>✎</span></button>)}
+    {!shown.length&&<center><p>{entries.length?'No matching transactions.':'No transactions for this month.'}</p>{!entries.length&&<button className="plain" disabled={busy} onClick={sample}>Add 7 sample transactions{!budget?' and a budget':''}</button>}</center>}</section>
+    {item&&<Editor {...{item,month,budget,save,busy,error,close:()=>{if(!busy){edit(null);fail('')}}}}/>}
+  </main></>
 }
 function App(){
   const [data,set]=state(undefined)
@@ -49,6 +103,6 @@ function App(){
   useEffect(()=>{reload().catch(()=>set(false))},[])
   if(data===false)return <center>Could not load the dashboard. <button onClick={()=>location.reload()}>Retry</button></center>
   if(data===undefined)return <center>Opening Mintline…</center>
-  return data?<Dashboard {...{data,reload,logout:async()=>{await api('logout','POST',{});await reload()}}}/>:<Login reload={reload}/>
+  return data?<Dashboard {...{data,reload,logout:()=>api('logout','POST',{})}}/>:<Login reload={reload}/>
 }
 ReactDOM.createRoot(document.getElementById('root')).render(<App/>)
