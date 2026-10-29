@@ -64,6 +64,22 @@ function Editor({item,close,save,month,budget,busy,error}){
   </form></dialog>
 }
 function total(entries,kind){return entries.reduce((sum,e)=>sum+(e.kind===kind?e.amount:0),0)}
+function Charts({all,month,entries,spent}){
+  const groups=categories.expense.map((name,i)=>({name,color:colors[i],value:total(entries.filter(e=>e.category===name||(name==='Other'&&!categories.expense.includes(e.category))),'expense')})).filter(g=>g.value).sort((a,b)=>b.value-a.value)
+  let angle=0
+  const gradient=groups.map(g=>g.color+' '+angle+'% '+(angle+=100*g.value/spent)+'%').join(',')
+  const series=Array.from({length:6},(_,i)=>{
+    const m=shift(month,i-5),rows=all.filter(e=>e.day.startsWith(m))
+    return {m,income:total(rows,'income'),expense:total(rows,'expense')}
+  })
+  const max=Math.max(1,...series.flatMap(s=>[s.income,s.expense]))
+  return <div className="charts"><section><h3>Spending by category</h3><div className="split">
+    <div className="ring" style={{background:gradient?'conic-gradient('+gradient+')':'#edf1ef'}}><b>{groups.length}<small>Categories</small></b></div>
+    <div className="legend">{groups.length?groups.map(g=><div key={g.name} className="row"><span><i style={{background:g.color}}/>{g.name}</span><b>{money(g.value)}</b></div>):<p>No expenses this month.</p>}</div></div></section>
+    <section><h3>Cash flow</h3><div className="keys"><i/>Income <i className="orange"/>Expenses</div>
+    <div className="bars">{series.map(s=><div key={s.m} title={monthName(s.m)+' · In '+money(s.income)+' · Out '+money(s.expense)}>
+    <div style={{height:100*s.income/max+'%'}}/><div className="orange" style={{height:100*s.expense/max+'%'}}/><span>{monthName(s.m).slice(0,3)}</span></div>)}</div></section></div>
+}
 function Dashboard({data,reload,logout}){
   const [month,change]=state(current),[item,edit]=state(null),[busy,wait]=state(false),[error,fail]=state('')
   const entries=data.entries.filter(e=>e.day.startsWith(month))
@@ -91,6 +107,7 @@ function Dashboard({data,reload,logout}){
     <section><div className="row">Budget<button className="link" onClick={()=>edit({limit:true})}>{budget?'Edit':'Set budget'}</button></div>
     <h2>{budget?money(budget):'No limit'}</h2><div className="track"><div style={{width:(budget?Math.min(100,spent/budget*100):0)+'%',background:spent>budget?'#db7052':''}}/></div>
     <span>{budget?money(Math.abs(budget-spent))+(spent>budget?' over budget':' left'):'Set a monthly limit'}</span></section></div>
+    <Charts {...{month,entries,spent,all:data.entries}}/>
     <section><div className="row heading"><h3>Transactions ({shown.length})</h3></div>
     {shown.map(e=><button key={e.id} className="entry" onClick={()=>edit(e)}><span>{e.title}<small>{e.day}</small></span><span>{e.category}</span><b className={e.kind==='income'?'green':''}>{e.kind==='income'?'+':'−'}{money(e.amount)}</b><span>✎</span></button>)}
     {!shown.length&&<center><p>{entries.length?'No matching transactions.':'No transactions for this month.'}</p>{!entries.length&&<button className="plain" disabled={busy} onClick={sample}>Add 7 sample transactions{!budget?' and a budget':''}</button>}</center>}</section>
