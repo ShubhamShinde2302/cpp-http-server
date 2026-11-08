@@ -79,3 +79,17 @@ section .heading{margin:0 0 18px}
 .entry{width:100%;display:grid;align-items:center;grid-template-columns:2fr 1fr 1fr 24px;text-align:left;background:white;color:inherit;border-top:1px solid #eef1ef;border-radius:0;padding:14px 2px;gap:10px;overflow-wrap:anywhere}
 .entry span:nth-child(2),.entry span:last-child{font-weight:400;color:#687971}
 .entry b,.entry span:last-child{text-align:right}
+@media(max-width:940px){
+.metrics{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}
+.login{margin:3vh 18px}.login section{padding:28px}
+}
+@media(max-width:700px){
+.login{display:block}.intro{gap:20px}.preview,.intro p,.intro small,header span{display:none}
+.intro h1{margin:0;font-size:29px}.intro br{display:none}.intro br:after{content:" "}
+.wrap{padding:0 12px}.heading{align-items:stretch;flex-direction:column;margin:18px 0}
+.tools{gap:6px}.heading .tools>*{flex:auto;font-size:13px;padding:10px 6px}.heading .calendar{min-width:0;padding:0;gap:0}.calendar button{padding:5px 8px}
+section{padding:15px}.metrics,.charts{gap:9px;margin-bottom:9px}.metrics section{font-size:14px}.metrics .row{flex-wrap:wrap;gap:4px}
+.metrics h2{font-size:20px}.metrics span{font-size:12px}.legend{font-size:12px}.split{gap:4%}
+.entry{font-size:13px;grid-template-columns:1fr 70px 1fr 14px;gap:5px}
+.heading input{width:55%}.ring small{font-size:10px}
+}

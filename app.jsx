@@ -81,11 +81,11 @@ function Charts({all,month,entries,spent}){
     <div style={{height:100*s.income/max+'%'}}/><div className="orange" style={{height:100*s.expense/max+'%'}}/><span>{monthName(s.m).slice(0,3)}</span></div>)}</div></section></div>
 }
 function Dashboard({data,reload,logout}){
-  const [month,change]=state(current),[item,edit]=state(null),[busy,wait]=state(false),[error,fail]=state('')
+  const [month,change]=state(current),[item,edit]=state(null),[busy,wait]=state(false),[error,fail]=state(''),[query,search]=state(''),[filter,choose]=state('all')
   const entries=data.entries.filter(e=>e.day.startsWith(month))
   const income=total(entries,'income'),spent=total(entries,'expense'),budget=data.budgets[month]||0
-  const shown=entries
-  function select(m){change(m)}
+  const shown=entries.filter(e=>(filter==='all'||e.kind===filter)&&(e.title+' '+e.category).toLowerCase().includes(query.toLowerCase()))
+  function select(m){change(m);search('');choose('all')}
   async function run(action){
     wait(true);fail('')
     try{await action();await reload();edit(null)}catch(e){fail(e.message)}finally{wait(false)}
@@ -108,7 +108,7 @@ function Dashboard({data,reload,logout}){
     <h2>{budget?money(budget):'No limit'}</h2><div className="track"><div style={{width:(budget?Math.min(100,spent/budget*100):0)+'%',background:spent>budget?'#db7052':''}}/></div>
     <span>{budget?money(Math.abs(budget-spent))+(spent>budget?' over budget':' left'):'Set a monthly limit'}</span></section></div>
     <Charts {...{month,entries,spent,all:data.entries}}/>
-    <section><div className="row heading"><h3>Transactions ({shown.length})</h3></div>
+    <section><div className="row heading"><h3>Transactions ({shown.length})</h3><div className="tools"><input type="search" aria-label="Search" placeholder="Search transactions" value={query} onChange={e=>search(e.target.value)}/><select aria-label="Filter" value={filter} onChange={e=>choose(e.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div></div>
     {shown.map(e=><button key={e.id} className="entry" onClick={()=>edit(e)}><span>{e.title}<small>{e.day}</small></span><span>{e.category}</span><b className={e.kind==='income'?'green':''}>{e.kind==='income'?'+':'−'}{money(e.amount)}</b><span>✎</span></button>)}
     {!shown.length&&<center><p>{entries.length?'No matching transactions.':'No transactions for this month.'}</p>{!entries.length&&<button className="plain" disabled={busy} onClick={sample}>Add 7 sample transactions{!budget?' and a budget':''}</button>}</center>}</section>
     {item&&<Editor {...{item,month,budget,save,busy,error,close:()=>{if(!busy){edit(null);fail('')}}}}/>}
