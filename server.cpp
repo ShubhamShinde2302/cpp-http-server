@@ -49,6 +49,8 @@ Response route(HttpRequest &r) {
         return {200, "{}", "application/json",
                 "Set-Cookie: sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict\r\n"};
     }
+    require(token.size() == 64 && token.find_first_not_of("0123456789abcdef") == string::npos,
+            401, "Please sign in");
     auto user = db.run("SELECT owner,email FROM sessions JOIN users ON users.id=owner WHERE "
                        "token=? AND expires>unixepoch()",
                        {token});
@@ -102,6 +104,11 @@ Response route(HttpRequest &r) {
                 title.size() <= 300 && (kind == "income" || kind == "expense") &&
                 !category.empty() && category.size() <= 60,
             400, "Check date, description, category and amount");
+    static const vector<string> expenses = {"Food",   "Housing", "Transport", "Shopping", "Bills",
+                                            "Health", "Leisure", "Education", "Other"};
+    static const vector<string> income = {"Salary", "Freelance", "Interest", "Gift", "Other"};
+    const auto &valid = kind == "income" ? income : expenses;
+    require(find(valid.begin(), valid.end(), category) != valid.end(), 400, "Unknown category");
     if (create) {
         id = db.run("INSERT INTO entries(owner,day,kind,category,title,amount) VALUES(?,?,?,?,?,?) "
                     "RETURNING id",
